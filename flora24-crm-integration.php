@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Flora24 CRM Integration for MFlowers
  * Description: Synchronization of prices and availability via Flora24 API with advanced error logging and quick ID editing.
- * Version: 1.6.10
+ * Version: 1.6.16
  * Author: Roman NMSK
  */
 
@@ -87,9 +87,9 @@ function mflowers_flora24_page_render() {
                             <td>
                                 <input type="password" id="flora24_api_key" name="flora24_api_key" value="<?php echo esc_attr($api_key); ?>" class="regular-text" style="width: 100%; max-width: 450px;" />
                                 <button type="button" class="button" id="flora24-check-key">Перевірити ключ</button>
-                                <button type="button" class="button" id="flora24-check-recipes">Перевірити доступ до ListRecipes</button>
+                                <button type="button" class="button" id="flora24-check-recipes">Перевірити залишки рецептів</button>
                                 <p id="flora24-key-result" role="status" aria-live="polite"></p>
-                                <p class="description">Перевірка використовує введений ключ без збереження налаштувань. Для ListRecipes ключ надсилається на flora24.online. Товари не змінюються.</p>
+                                <p class="description">Перевірка використовує введений ключ без збереження налаштувань. Запит надсилається до api.flora24.online. Товари не змінюються.</p>
                             </td>
                         </tr>
                         <tr>
@@ -144,40 +144,110 @@ function mflowers_flora24_page_render() {
             </div>
 
             <style>
-                #mflowers-products-rows > tr:hover {
-                    background-color: #e0f1ff;
+                .f24-layout {display:grid; gap:16px; align-items:start; margin-bottom:24px}
+                .f24-layout > * {min-width:0}
+                #mflowers-products-table-wrapper {overflow-x:auto; container-type:inline-size}
+                .f24-layout .widefat {width:100%; min-width:615px; table-layout:fixed}
+                .f24-layout .widefat :is(th,td) {vertical-align:middle; padding:6px; font-size:12px; line-height:1.4}
+                .f24-layout .widefat .check-column {width:24px; text-align:center; padding:5px}
+                .f24-layout .check-column input {margin:0}
+                .f24-layout .widefat td {overflow-wrap:anywhere}
+                .f24-layout .widefat th:nth-child(3) {width:64px}
+                .f24-layout .widefat th:nth-child(4) {width:94px}
+                #f24-sort-stock {display:inline-flex; align-items:center; gap:4px; padding:0; background:none; border:0; font:inherit; color:#135e96; cursor:pointer; white-space:nowrap}
+                #f24-sort-stock:focus-visible {outline:2px solid #2271b1; outline-offset:2px}
+                #f24-sort-stock:hover {text-decoration:underline}
+                .f24-layout .widefat th:nth-child(5) {width:172px}
+                .f24-layout .widefat th:last-child {width:84px; text-align:center}
+                #mflowers-products-rows > tr:hover {background:#edf6ff}
+                .f24-id {display:flex; align-items:center; gap:3px; min-width:0}
+                .f24-id-text {font:11px/1.45 monospace; color:#646970; min-width:0; user-select:all}
+                .f24-crm-link {display:inline-grid; place-items:center; flex:0 0 22px; height:22px; text-decoration:none; border-radius:3px}
+                .f24-crm-link .dashicons {font-size:16px; line-height:20px}
+                .f24-crm-link:hover, .f24-crm-link:focus-visible {background:#e0f0fc; color:#135e96}
+                .f24-name {font-size:13px; font-weight:600}
+                .f24-actions {display:flex; gap:4px; justify-content:center}
+                .f24-layout .f24-actions .button {padding:0; width:35px; height:32px; display:grid; place-items:center}
+                .f24-actions .dashicons {font-size:17px; line-height:20px}
+                .f24-layout .widefat .mark-absent {white-space:nowrap; line-height:1.5; min-height:26px; height:auto; padding:2px 7px; font-size:12px}
+                .f24-warning {display:flex; align-items:center; flex-wrap:wrap; gap:3px 10px}
+                .f24-product small {color:#646970; white-space:nowrap}
+                .f24-layout .prod-price {font-variant-numeric:tabular-nums}
+                .f24-id-heading {display:none}
+                .f24-layout .widefat thead th:not(:last-child) {text-align:left}
+                @container (min-width:730px) {
+                    .f24-layout .widefat th:nth-child(4) {width:13%}
+                    .f24-layout .widefat th:nth-child(5) {width:28%}
+                }
+                @container (min-width:920px) {
+                    .f24-layout .widefat :is(th,td) {padding:7px 10px; font-size:13px}
+                    .f24-layout .widefat th:nth-child(3) {width:8%}
+                    .f24-layout .widefat th:nth-child(5) {width:31%}
+                }
+                @container (min-width:1160px) {
+                    .f24-product {display:grid; grid-template-columns:minmax(0,1fr) max(236px,44%); align-items:center; gap:12px}
+                    .f24-product .f24-id-heading {display:block}
+                    .f24-layout .widefat th:nth-child(3) {width:8%}
+                    .f24-layout .widefat th:nth-child(4) {width:11%}
+                    .f24-layout .widefat th:nth-child(5) {width:30%}
+                    .f24-layout .widefat th:last-child {width:8%}
+                    .f24-layout .f24-actions {gap:8px}
+                    .f24-name {font-size:14px}
+                }
+
+                .f24-panel {display:flex; flex-direction:column; gap:12px}
+                .f24-progress {padding:14px; background:white; border:1px solid #c3c4c7; border-radius:5px; font-variant-numeric:tabular-nums}
+                .f24-line {display:flex; justify-content:space-between; align-items:center; gap:5px 12px; flex-wrap:wrap}
+                .f24-progress progress {display:block; width:100%; height:12px; margin:10px 0; accent-color:#2271b1}
+                .f24-progress[data-state="done"] progress {accent-color:#00834b}
+                .f24-progress[data-state="warning"] progress {accent-color:#b85c00}
+                .f24-time {color:#50575e; font-size:12px; margin-top:6px}
+                .f24-terminal {display:flex; flex-direction:column; background:#1d232b; color:#fff; padding:14px; border-radius:5px; min-height:0}
+                .f24-terminal h3 {margin:0; color:white; font-size:14px; border-bottom:1px solid #424b55; padding-bottom:10px}
+                #mflowers-log-console {height:300px; overflow-y:auto; overflow-wrap:anywhere; font:12px/1.55 monospace; margin:8px 0; scrollbar-color:#647282 #1d232b}
+                #mflowers-log-console > div {padding:3px 0}
+                .f24-archive {display:flex; flex-wrap:wrap; gap:6px; align-items:center; border-top:1px solid #424b55; padding-top:10px}
+                .f24-cache {border:1px solid #c3c4c7; background:#fff; border-radius:5px; padding:10px 14px; font-size:12px; font-variant-numeric:tabular-nums}
+                .f24-cache .f24-line + .f24-line {margin-top:4px; color:#50575e}
+                #f24-cache-type {overflow-wrap:anywhere}
+                .f24-archive select {min-width:0; flex:1; max-width:100%}
+                @media (min-width:1150px) and (min-height:530px) {
+                    .f24-layout.has-products {grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
+                    .has-products .f24-panel {position:sticky; top:calc(var(--wp-admin--admin-bar--height,32px) + 14px); max-height:calc(100vh - var(--wp-admin--admin-bar--height,32px) - 30px)}
+                    .has-products .f24-terminal {height:75vh}
+                    .has-products #mflowers-log-console {flex:1; min-height:0}
                 }
             </style>
-            <!-- Table Wrapper -->
-            <div id="mflowers-products-table-wrapper" style="display: none; background: #fff; border: 1px solid #ccd0d4; box-shadow: 0 1px 1px rgba(0,0,0,.04); margin-bottom: 20px;">
-                <table class="wp-list-table widefat fixed striped posts">
+            <div class="f24-layout">
+            <div id="mflowers-products-table-wrapper" style="display:none">
+                <table class="widefat striped">
                     <thead>
                         <tr>
-                            <td id="cb" class="manage-column column-cb check-column"><input id="cb-select-all-1" type="checkbox"></td>
-                            <th>Назва товару</th>
-                            <th>ID сайту</th>
-                            <th>Flora24 ID</th>
-                            <th>Поточна ціна</th>
-                            <th>Наявність</th>
-                            <th>Статус валідації / CRM</th>
-                            <th style="text-align: right; padding-right: 15px;">Дія</th>
+                            <td class="check-column"><input id="cb-select-all-1" type="checkbox" aria-label="Вибрати всі товари"></td>
+                            <th><div class="f24-product"><span>Товар та ID</span><span class="f24-id-heading">Flora24 ID</span></div></th>
+                            <th>Ціна</th>
+                            <th scope="col" aria-sort="none"><button type="button" id="f24-sort-stock" title="Спочатку в наявності">Наявність <span aria-hidden="true">↕</span></button></th>
+                            <th>Статус CRM</th>
+                            <th>Дії</th>
                         </tr>
                     </thead>
-                    <tbody id="mflowers-products-rows">
-                        <!-- Ajax Loaded -->
-                    </tbody>
+                    <tbody id="mflowers-products-rows"></tbody>
                 </table>
             </div>
-
-            <!-- Console Log -->
-            <div class="card" style="max-width: 100%; background: #23282d; color: #fff; font-family: monospace; padding: 15px; border-radius: 4px; box-shadow: inset 0 0 10px #000;">
-                <h3 style="color: #fff; margin-top: 0; border-bottom: 1px solid #32373c; padding-bottom: 8px;">Консоль оновлення (Лог операцій)</h3>
-                <div id="mflowers-log-console" style="height: 250px; overflow-y: auto; line-height: 1.5; font-size: 13px;">
-                    <span style="color: #888;">[Очікування запуску сканування каталогу...]</span>
+            <aside class="f24-panel">
+                <div class="f24-progress" hidden>
+                    <div class="f24-line"><strong id="f24-stage" role="status"></strong><strong id="f24-percent"></strong></div>
+                    <progress id="f24-bar" aria-label="Оброблено товарів"></progress>
+                    <div class="f24-line"><span id="f24-count"></span><span id="f24-left"></span></div>
+                    <div class="f24-line f24-time"><span id="f24-elapsed"></span><span id="f24-eta"></span></div>
                 </div>
-                
-                <div style="margin-top: 15px; border-top: 1px solid #32373c; padding-top: 10px; display: flex; align-items: center; gap: 10px;">
-                    <span style="color: #aaa; font-size: 12px;">Переглянути історію за день:</span>
+                <div class="f24-terminal">
+                <h3>Консоль оновлення</h3>
+                <div id="mflowers-log-console" tabindex="0" aria-label="Журнал операцій">
+                    <span style="color:#bbc6d3">Очікування запуску сканування каталогу…</span>
+                </div>
+                <div class="f24-archive">
+                    <label for="mflowers-log-file-select">Архів</label>
                     <select id="mflowers-log-file-select" style="background: #32373c; color: #fff; border: 1px solid #464b50; padding: 2px 6px; border-radius: 3px;">
                         <?php
                         $log_files = mflowers_flora24_get_log_files();
@@ -192,6 +262,15 @@ function mflowers_flora24_page_render() {
                     </select>
                     <button type="button" id="mflowers-load-archive-log" class="button button-small" style="background:#007cba; color:#fff; border:none;">Завантажити лог</button>
                 </div>
+                </div>
+                <div class="f24-cache">
+                    <div class="f24-line"><strong id="f24-cache-type">Кеш каталогу</strong>
+                        <button type="button" class="button button-small" id="f24-clear" disabled>Очистити кеш</button>
+                    </div>
+                    <div class="f24-line"><span>Каталог</span><span id="f24-products">Перевірка…</span></div>
+                    <div class="f24-line"><span>Залишки</span><span id="f24-stock">Перевірка…</span></div>
+                </div>
+            </aside>
             </div>
         <?php else : ?>
             <div class="notice notice-warning inline" style="margin-top: 15px;"><p>Будь ласка, введіть та збережіть X-API-Key, щоб відкрити доступ до панелі інструментів синхронізації.</p></div>
@@ -215,7 +294,7 @@ function mflowers_flora24_page_render() {
                 return;
             }
             checkButtons.prop('disabled', true);
-            keyResult.text(recipes ? 'Перевіряємо доступ до RecipeService/ListRecipes…' : 'Перевіряємо доступ до каталогу…').css('color', '');
+            keyResult.text(recipes ? 'Перевіряємо залишки рецептів у Public API…' : 'Перевіряємо доступ до каталогу…').css('color', '');
             $.post(ajaxurl, {
                 action: recipes ? 'mflowers_flora24_check_recipes' : 'mflowers_flora24_check_key',
                 _ajax_nonce: dashboardNonce,
@@ -235,8 +314,8 @@ function mflowers_flora24_page_render() {
         function appendLog(message, color) {
             var $console = $('#mflowers-log-console');
             var time = new Date().toLocaleTimeString();
-            var style = color ? ' style="color:' + color + ';"' : '';
-            $console.append('<div' + style + '>[' + time + '] ' + message + '</div>');
+            var palette = {'#2271b1':'#88caff','#996800':'#ffce73','#dc3232':'#ff9898','#46b450':'#7be0a2'};
+            $console.append($('<div>').css('color', palette[color] || color || '#fff').text('[' + time + '] ' + message));
             $console.scrollTop($console[0].scrollHeight);
         }
 
@@ -279,9 +358,31 @@ function mflowers_flora24_page_render() {
             });
         });
 
+        var stockOrder = 'none';
+        function sortStock() {
+            var tbody = document.getElementById('mflowers-products-rows');
+            if (!tbody) return;
+            var direction = stockOrder === 'descending' ? -1 : (stockOrder === 'ascending' ? 1 : 0);
+            var rows = Array.from(tbody.rows);
+            rows.sort(function(a, b) {
+                return direction * (a.dataset.stock - b.dataset.stock) || a.dataset.order - b.dataset.order;
+            });
+            var fragment = document.createDocumentFragment();
+            rows.forEach(function(row) { fragment.appendChild(row); });
+            tbody.appendChild(fragment);
+        }
+        $('#f24-sort-stock').on('click', function() {
+            stockOrder = stockOrder === 'none' ? 'descending' : (stockOrder === 'descending' ? 'ascending' : 'none');
+            $(this).closest('th').attr('aria-sort', stockOrder);
+            $(this).find('span').text({descending:'↓', ascending:'↑', none:'↕'}[stockOrder]);
+            $(this).attr('title', {descending:'Спочатку відсутні', ascending:'Початковий порядок', none:'Спочатку в наявності'}[stockOrder]);
+            sortStock();
+        });
+
         $('#mflowers-scan-products').on('click', function() {
             var $btn = $(this);
             $btn.prop('disabled', true).text('Пошук товарів...');
+            $('.f24-progress').prop('hidden', true);
             $('#mflowers-log-console').html('');
             appendLog('Запуск сканування бази даних WooCommerce на наявність Flora24 ID...', '#ffb900');
 
@@ -302,41 +403,68 @@ function mflowers_flora24_page_render() {
                         $.each(scannedProducts, function(index, item) {
                             var valClass = 'style="color:#46b450; font-weight:bold;"';
                             var valText = '✓ Коректний';
-                            var chkDisabled = '';
 
                             if (!item.valid) {
                                 valClass = 'style="color:#dc3232; font-weight:bold;"';
                                 valText = '⚠ Помилка ID';
-                                chkDisabled = 'disabled';
                             } else if (item.sync_status === 'not_found') {
                                 valClass = 'style="color:#dc3232; font-weight:bold;"';
                                 valText = '⚠ Не знайдено в CRM';
                             } else if (item.sync_status === 'unknown_stock') {
+                                valClass = 'style="color:#996800; font-weight:bold;"';
                                 valText = unknownStockHtml;
                             } else if (item.sync_status === 'synced') {
                                 valClass = 'style="color:#00a0d2; font-weight:bold;"';
                                 valText = '✓ Синхронізовано';
                             }
 
-                            var row = '<tr id="prod-row-' + item.id + '">' +
-                                '<th scope="row" class="check-column"><input type="checkbox" class="prod-checkbox" value="' + item.id + '" data-flora-id="' + item.flora_id + '" ' + chkDisabled + '></th>' +
-                                '<td><strong><a href="' + item.edit_url + '" target="_blank">' + item.title + '</a></strong></td>' +
-                                '<td>' + item.id + '</td>' +
-                                '<td><code>' + item.flora_id + '</code></td>' +
-                                '<td class="prod-price">' + item.price + ' грн</td>' +
-                                '<td class="prod-stock">' + item.stock + '</td>' +
-                                '<td class="prod-status" ' + valClass + '>' + valText + '</td>' +
-                                '<td style="text-align: right; padding-right: 15px;"><button type="button" class="button button-small single-sync-btn" data-id="' + item.id + '" data-flora-id="' + item.flora_id + '" ' + chkDisabled + '>Оновити</button> <button type="button" class="button button-small stock-check-btn" data-id="' + item.id + '" ' + chkDisabled + '>Перевірити залишок</button></td>' +
-                            '</tr>';
+                            var row = $('<tr>').attr('id', 'prod-row-' + item.id);
+                            $('<th scope="row" class="check-column">').append(
+                                $('<input type="checkbox" class="prod-checkbox">').val(item.id).attr('data-flora-id', item.flora_id)
+                                    .attr('aria-label', item.title).prop('disabled', !item.valid)
+                            ).appendTo(row);
+                            var crmId = String(item.flora_id || '').trim().toUpperCase().replace(/^ПРД-/, 'PRD-');
+                            var idCell = $('<span class="f24-id">').append(
+                                $('<span class="f24-id-text">').text(item.flora_id)
+                            );
+                            if (item.valid && /^PRD-[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(crmId)) {
+                                $('<a class="f24-crm-link" target="_blank" rel="noopener noreferrer">').attr({
+                                    href: 'https://my.flora24.online/products/' + encodeURIComponent(crmId),
+                                    title: 'Відкрити товар у Flora24',
+                                    'aria-label': 'Відкрити у Flora24 в новій вкладці: ' + item.title
+                                }).append('<span class="dashicons dashicons-external" aria-hidden="true"></span>').appendTo(idCell);
+                            }
+                            var product = $('<div class="f24-product">').append(
+                                $('<span>').append(
+                                    $('<a class="f24-name" target="_blank" rel="noopener">').attr('href', item.edit_url).text(item.title),
+                                    $('<small>').text(' #' + item.id)
+                                ),
+                                idCell
+                            );
+                            row.attr('data-stock', item.in_stock ? '1' : '0').attr('data-order', index);
+                            $('<td>').append(product).appendTo(row);
+                            $('<td>').append($('<strong class="prod-price">').text(item.price + ' грн')).appendTo(row);
+                            $('<td class="prod-stock">').html(item.stock).appendTo(row);
+                            row.append('<td class="prod-status" ' + valClass + '>' + valText + '</td>');
+                            var actions = $('<div class="f24-actions">');
+                            function actionButton(cls, icon, label) {
+                                $('<button type="button" class="button button-small">').addClass(cls)
+                                    .attr({'data-id': item.id, 'data-flora-id': item.flora_id, title: label, 'aria-label': label + ': ' + item.title})
+                                    .prop('disabled', !item.valid).append($('<span aria-hidden="true" class="dashicons">').addClass(icon)).appendTo(actions);
+                            }
+                            actionButton('single-sync-btn', 'dashicons-update', 'Оновити');
+                            actionButton('stock-check-btn', 'dashicons-search', 'Перевірити залишок');
+                            $('<td>').append(actions).appendTo(row);
                             $('#mflowers-products-rows').append(row);
                         });
 
-                        $('#mflowers-products-table-wrapper').show();
+                        if (stockOrder !== 'none') sortStock();
+                        $('#mflowers-products-table-wrapper').show().parent().addClass('has-products');
                         $('#mflowers-sync-selected, #flora24-absence-options').show();
                         $('#flora24-unknown-absent').prop('checked', false);
                         appendLog('Сканування завершено. Знайдено товарів з ID: ' + scannedProducts.length, '#46b450');
                     } else {
-                        $('#mflowers-products-table-wrapper').hide();
+                        $('#mflowers-products-table-wrapper').hide().parent().removeClass('has-products');
                         $('#mflowers-sync-selected, #flora24-absence-options').hide();
                         appendLog('Товарів із заповненим Flora24 ID не знайдено.', '#dc3232');
                     }
@@ -346,7 +474,7 @@ function mflowers_flora24_page_render() {
 
         $(document).on('change', '#cb-select-all-1', function() {
             var isChecked = $(this).prop('checked');
-            $('.prod-checkbox:not(:disabled)').prop('checked', isChecked).trigger('change');
+            $('.prod-checkbox:not(:disabled)').prop('checked', isChecked).first().trigger('change');
         });
 
         $(document).on('change', '.prod-checkbox', function() {
@@ -354,14 +482,14 @@ function mflowers_flora24_page_render() {
             $('#selected-count').text(count);
         });
 
-        var unknownStockHtml = '⚠ Немає даних про залишок <button type="button" class="button button-small mark-absent">Встановити «Немає»</button>';
+        var unknownStockHtml = '<div class="f24-warning"><span>⚠ Немає даних про залишок</span><button type="button" class="button button-small mark-absent">Встановити «Немає»</button></div>';
         $(document).on('click', '.mark-absent', function() {
             var btn = $(this);
             var sync = btn.closest('tr').find('.single-sync-btn');
             var id = sync.data('id');
             if (!confirm('Встановити «Немає» для товару ID ' + id + ', якщо Flora24 не поверне залишок?')) return;
             btn.prop('disabled', true);
-            syncProductBatch([{id: id, flora_id: sync.data('flora-id'), manualAbsent: true}], function() {
+            startSync([{id: id, flora_id: sync.data('flora-id'), manualAbsent: true}], function() {
                 btn.prop('disabled', false);
             });
         });
@@ -387,13 +515,134 @@ function mflowers_flora24_page_render() {
             var pid = $btn.data('id');
             var fid = $btn.data('flora-id');
 
-            $btn.prop('disabled', true).text('...');
+            $btn.prop('disabled', true);
             appendLog('Запит API для товару ID ' + pid + ' (Flora ID: ' + fid + ')...', '#2271b1');
 
-            syncProductBatch([ {id: pid, flora_id: fid} ], function() {
-                $btn.prop('disabled', false).text('Оновити');
+            startSync([ {id: pid, flora_id: fid} ], function() {
+                $btn.prop('disabled', false);
             });
         });
+
+        var cacheScope = {stock_batch:'', flora_id:''};
+        var cacheData = {}, cacheOffset = 0, syncing = 0, clearing = false;
+        var storageKey = 'flora24:last:' + location.pathname + ':' + ajaxurl;
+        function showCache() {
+            var now = Math.floor((Date.now() + cacheOffset) / 1000), live = false;
+            function line(entry, fallback) {
+                if (!entry) return fallback;
+                var source = {cache:'З кешу', api:'З API', stored:'У кеші'}[entry.source];
+                if (!entry.expires) return source;
+                if (entry.expires <= now) return 'Термін кешу сплив';
+                live = true;
+                return source + ' · ще ' + duration((entry.expires - now) * 1000);
+            }
+            $('#f24-cache-type').text(cacheScope.stock_batch ? 'Кеш масового запуску' :
+                (cacheScope.flora_id ? 'Кеш · ' + cacheScope.flora_id : 'Кеш каталогу'));
+            $('#f24-products').text(line(cacheData.products, 'Без кешу'));
+            $('#f24-stock').text(line(cacheData.stock, cacheScope.stock_batch ? 'Без кешу' : 'Прямий запит до API'));
+            $('#f24-clear').prop('disabled', !live || syncing > 0 || clearing);
+        }
+        function updateCache(data) {
+            cacheData = data.cache || {};
+            cacheOffset = data.server_time * 1000 - Date.now();
+            showCache();
+        }
+        function cacheRequest(clear) {
+            var scope = cacheScope;
+            if (clear) {
+                clearing = true;
+                showCache();
+            }
+            $.post(ajaxurl, $.extend({}, scope, {action:'mflowers_flora24_cache', _ajax_nonce:dashboardNonce, clear:clear ? '1' : '0'}))
+                .done(function(response) {
+                    if (scope !== cacheScope) return;
+                    if (response.success) {
+                        updateCache(response.data);
+                        if (clear) appendLog('Кеш очищено. Товари не змінено.', '#46b450');
+                    } else appendLog(response.data && response.data.message || 'Кеш недоступний.', '#dc3232');
+                }).fail(function() {
+                    appendLog('Помилка запиту до кешу WordPress.', '#dc3232');
+                }).always(function() {
+                    if (clear) clearing = false;
+                    showCache();
+                });
+        }
+        if ($('#f24-clear').length) {
+            try {
+                var saved = JSON.parse(sessionStorage.getItem(storageKey));
+                if (saved && typeof saved.stock_batch === 'string' && typeof saved.flora_id === 'string') cacheScope = saved;
+            } catch (e) {}
+            cacheRequest(false);
+            setInterval(showCache, 1000);
+            $('#f24-clear').on('click', function() {
+                var question = cacheScope.stock_batch ? 'Очистити каталог і залишки цього запуску?' : 'Очистити спільний каталог та кеш вибраного товару?';
+                if (!syncing && !clearing && confirm(question + ' Товари не зміняться.')) cacheRequest(true);
+            });
+        }
+
+        var run;
+        function duration(ms) {
+            var s = Math.max(0, Math.ceil(ms / 1000));
+            function pad(n) { return ('0' + n).slice(-2); }
+            return (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + pad(Math.floor(s / 60) % 60) + ':' + pad(s % 60);
+        }
+
+        function renderProgress() {
+            var now = Date.now(), left = run.total - run.done;
+            var waiting = run.resume > now;
+            var stage = run.end || (waiting ? 'Пауза API' : run.stage);
+            var eta = 'Оцінюємо час…';
+            if (waiting) eta = 'Повтор через ' + duration(run.resume - now);
+            else if (run.end) eta = 'Помилок: ' + run.errors;
+            else if (run.last && run.samples >= 3) {
+                var estimate = run.work / run.samples * left - (now - run.last);
+                eta = estimate > 0 ? 'Ще ≈ ' + duration(estimate) : 'Уточнюємо час…';
+            }
+            if ($('#f24-stage').text() !== stage) $('#f24-stage').text(stage);
+            $('#f24-percent').text(Math.floor(run.done * 100 / run.total) + '%');
+            $('#f24-bar').prop('max', run.total);
+            if (!run.done && !run.end) $('#f24-bar').removeAttr('value');
+            else $('#f24-bar').val(run.done);
+            $('#f24-count').text('Оброблено ' + run.done + ' з ' + run.total);
+            $('#f24-left').text('Залишилось: ' + left);
+            $('#f24-elapsed').text('Минуло ' + duration(now - run.start));
+            $('#f24-eta').text(eta);
+        }
+
+        function startProgress(total) {
+            run = {total:total, done:0, start:Date.now(), stage:'Завантаження каталогу', samples:0, work:0, errors:0};
+            $('.f24-progress').prop('hidden', false).attr('data-state', 'running');
+            $('#mflowers-scan-products, #mflowers-load-archive-log').prop('disabled', true);
+            $('#mflowers-products-table-wrapper').prop('inert', true);
+            renderProgress();
+            run.timer = setInterval(renderProgress, 1000);
+        }
+
+        function advanceProgress(remaining, errors) {
+            var done = run.total - remaining;
+            if (done === run.done) return;
+            var now = Date.now();
+            // Skip initial catalog download and any request interrupted by a retry.
+            if (run.last) {
+                run.work += now - run.last;
+                run.samples++;
+            }
+            run.last = now;
+            run.done = done;
+            run.errors = errors;
+            run.stage = 'Оновлення товарів';
+            renderProgress();
+        }
+
+        function finishProgress(stopped) {
+            clearInterval(run.timer);
+            run.end = stopped ? 'Чергу зупинено' : (run.errors ? 'Завершено з помилками' : 'Синхронізацію завершено');
+            run.resume = 0;
+            $('.f24-progress').attr('data-state', stopped || run.errors ? 'warning' : 'done');
+            $('#mflowers-scan-products, #mflowers-load-archive-log').prop('disabled', false);
+            $('#mflowers-products-table-wrapper').prop('inert', false);
+            renderProgress();
+        }
 
         $('#mflowers-sync-selected').on('click', function() {
             var itemsToSync = [];
@@ -419,7 +668,10 @@ function mflowers_flora24_page_render() {
             $('#mflowers-sync-selected').prop('disabled', true).text('Обробка...');
             appendLog('Запуск масової синхронізації для ' + itemsToSync.length + ' товарів...', '#ffb900');
             
-            syncProductBatch(itemsToSync, function(pending) {
+            startProgress(itemsToSync.length);
+            var batchId = Date.now().toString(36) + Math.random().toString(36).slice(2);
+            startSync(itemsToSync, function(pending) {
+                finishProgress(pending.length > 0);
                 absenceOption.prop('disabled', false);
                 $('#mflowers-sync-selected').prop('disabled', false)
                     .html('Синхронізувати вибрані (<span id="selected-count">0</span>)');
@@ -429,13 +681,28 @@ function mflowers_flora24_page_render() {
                 });
                 $('#selected-count').text(pending.length);
                 $('#cb-select-all-1').prop('checked', false);
-            });
+            }, batchId);
         });
 
+        function startSync(items, callback, batch) {
+            batch = batch || '';
+            syncing++;
+            cacheScope = {stock_batch:batch, flora_id:batch ? '' : String(items[0].flora_id)};
+            cacheData = {};
+            try { sessionStorage.setItem(storageKey, JSON.stringify(cacheScope)); } catch (e) {}
+            showCache();
+            syncProductBatch(items, function(pending) {
+                syncing--;
+                if (!syncing && stockOrder !== 'none') sortStock();
+                showCache();
+                callback(pending);
+            }, 0, 0, batch);
+        }
+
         function syncProductBatch(items, callback, failures, retries, batch) {
-            if (batch === undefined) batch = items.length > 1 ? Date.now().toString(36) + Math.random().toString(36).slice(2) : "";
             failures = failures || 0;
             retries = retries || 0;
+            if (batch) advanceProgress(items.length, failures);
             if (items.length === 0) {
                 if (failures) {
                     appendLog('Обробку завершено з помилками: ' + failures, '#dc3232');
@@ -464,8 +731,11 @@ function mflowers_flora24_page_render() {
                 },
                 success: function(response) {
                     row.css('background-color', '');
+                    if (response.data && response.data.cache && cacheScope.stock_batch === batch &&
+                        (batch || cacheScope.flora_id === String(currentItem.flora_id))) updateCache(response.data);
                     if (response.success) {
                         row.find('.prod-price').text(response.data.price + ' грн').css('color', '#46b450');
+                        row.attr('data-stock', response.data.in_stock ? '1' : '0');
                         row.find('.prod-stock').html(response.data.stock_html);
                         row.find('.prod-status').text('✓ Синхронізовано').css({'color': '#00a0d2', 'font-weight': 'bold'});
                         
@@ -475,12 +745,22 @@ function mflowers_flora24_page_render() {
                         if (response.data && response.data.stop_batch) {
                             items.unshift(currentItem);
                             if (response.data.status_code === 'flora_search') {
+                                if (batch) {
+                                    run.stage = msg.indexOf('/v1/stock') === 0 ? 'Завантаження залишків' : 'Завантаження каталогу';
+                                    run.last = 0;
+                                    renderProgress();
+                                }
                                 appendLog(msg, '#2271b1');
                                 setTimeout(function() { syncProductBatch(items, callback, failures, 0, batch); }, 250);
                                 return;
                             }
                             var delay = response.data.retry_after;
                             if (response.data.status_code === 'flora_rate_limit' && retries < 3 && delay > 0 && delay <= 900) {
+                                if (batch) {
+                                    run.resume = Date.now() + delay * 1000;
+                                    run.last = 0;
+                                    renderProgress();
+                                }
                                 appendLog('Чергу призупинено (HTTP 429). Автоповтор через ' + delay + ' с. Залиште сторінку відкритою.', '#996800');
                                 setTimeout(function() {
                                     syncProductBatch(items, callback, failures, retries + 1, batch);
@@ -709,12 +989,14 @@ function mflowers_flora24_admin_scan_handler() {
             $is_valid = (bool) preg_match('/^(PRD|ПРД)-.+$/ui', $flora_id);
             $sync_status = get_post_meta($product->get_id(), '_flora24_sync_status', true);
 
+            $in_stock = $product->is_in_stock();
             $data[] = [
                 'id'          => $product->get_id(),
                 'title'       => $product->get_name(),
                 'flora_id'    => $flora_id,
                 'price'       => $product->get_regular_price(),
-                'stock'       => $product->is_in_stock() ? '<span style="color:#46b450;">В наявності</span>' : '<span style="color:#dc3232;">Немає</span>',
+                'in_stock'    => $in_stock,
+                'stock'       => $in_stock ? '<span style="color:#46b450;">В наявності</span>' : '<span style="color:#dc3232;">Немає</span>',
                 'valid'       => $is_valid,
                 'sync_status' => $sync_status ? $sync_status : 'pending',
                 'edit_url'    => get_edit_post_link($product->get_id())
@@ -738,56 +1020,21 @@ function mflowers_flora24_check_recipes() {
     $key = sanitize_text_field(wp_unslash($_POST['flora24_api_key'] ?? ''));
     if ($key === '') wp_send_json_error(['message' => 'Введіть X-API-Key.']);
 
-    // One read-only Connect request. Never forward a session or follow a redirect with the key.
-    $response = wp_remote_post('https://flora24.online/api/protected/connect/flora24.api.recipe.v1.RecipeService/ListRecipes', [
-        'timeout' => 15,
-        'redirection' => 0,
-        'headers' => [
-            'X-API-Key' => $key,
-            'X-Client-Name' => 'mflowers-wp-sync',
-            'X-Client-Version' => '1.6.10',
-            'Connect-Protocol-Version' => '1',
-            'Content-Type' => 'application/json',
-            'Accept' => 'application/json',
-        ],
-        'body' => wp_json_encode(['type' => 'RECIPE_TYPE_COMPOSITION', 'pageSize' => 1]),
-    ]);
-    if (is_wp_error($response)) {
-        wp_send_json_error(['message' => 'ListRecipes: не вдалося з’єднатися з flora24.online.']);
+    $page = mflowers_flora24_page($key, 100, '', false, true, '', 'recipe');
+    if (is_wp_error($page)) wp_send_json_error(['message' => $page->get_error_message()]);
+    $known = 0;
+    $available = 0;
+    foreach ($page['items'] as $row) {
+        if (($row['productType'] ?? '') !== 'recipe' || empty($row['productId'])) continue;
+        $qty = mflowers_flora24_stock_qty($row);
+        if ($qty === null || $qty === false) continue;
+        $known++;
+        if ($qty > 0) $available++;
     }
-    $code = (int) wp_remote_retrieve_response_code($response);
-    $prefix = "ListRecipes (HTTP {$code}): ";
-    if ($code !== 200) {
-        $errors = [
-            400 => 'сервіс відхилив параметри запиту. Доступ не підтверджено.',
-            401 => 'сервіс не прийняв авторизацію через X-API-Key.',
-            403 => 'доступ заборонено для цього запиту.',
-            404 => 'метод не знайдено.',
-            429 => 'перевищено ліміт запитів. Спробуйте пізніше.',
-        ];
-        $message = $errors[$code] ?? 'доступ не підтверджено.';
-        if ($code >= 300 && $code < 400) $message = 'перенаправлення зупинено. Доступ не підтверджено.';
-        wp_send_json_error(['message' => $prefix . $message]);
-    }
-    // Do not display or log the response body, which may contain private business data.
-    $data = json_decode(wp_remote_retrieve_body($response));
-    $recipe = $data->recipes[0] ?? null;
-    if (!is_array($data->recipes ?? null) || !is_object($recipe)
-        || !is_string($recipe->id ?? null) || $recipe->id === '' || isset($data->error)) {
-        wp_send_json_error(['message' => $prefix . 'немає даних рецепта. Доступ не підтверджено.']);
-    }
-    $availability = 'Дані про доступність складів у цьому рецепті відсутні.';
-    if (is_array($recipe->availability ?? null)) {
-        foreach ($recipe->availability as $warehouse) {
-            if (empty($warehouse->warehouseId)) continue;
-            $availability = 'Є дані складу. Поле qtyAvailable у відповіді відсутнє.';
-            if (is_numeric($warehouse->qtyAvailable ?? null)) {
-                $availability = 'Отримано поле qtyAvailable («Можна зібрати»).';
-                break;
-            }
-        }
-    }
-    wp_send_json_success(['message' => $prefix . 'доступ до рецептів підтверджено. ' . $availability]);
+    $count = count($page['items']);
+    $message = "Перша сторінка /v1/stock: рецептів — $count, з відомим залишком — $known, доступних — $available.";
+    if (!$known) wp_send_json_error(['message' => $message]);
+    wp_send_json_success(['message' => $message]);
 }
 
 add_action('wp_ajax_mflowers_flora24_check_key', 'mflowers_flora24_check_key');
@@ -820,13 +1067,14 @@ function mflowers_flora24_retry_delay($value) {
     return $date === false ? 60 : max(1, $date - time());
 }
 
-function mflowers_flora24_page($api_key, $size, $token = '', $cron = false, $stock = false, $filter_id = '') {
+function mflowers_flora24_page($api_key, $size, $token = '', $cron = false, $stock = false, $filter_id = '', $types = '') {
     $limit_key = 'flora24_limit_' . hash('sha256', $api_key);
     $wait = (int) get_transient($limit_key) - time();
     if ($wait > 0) return mflowers_flora24_rate_error($wait);
 
     $resource = $stock ? 'stock' : 'products';
     $url = "https://api.flora24.online/v1/{$resource}?pageSize=" . (int) $size;
+    if ($stock && $types !== '') $url .= '&productTypes=' . rawurlencode($types);
     if ($stock && $filter_id !== '') $url .= '&productIds=' . rawurlencode($filter_id);
     if ($token !== '') $url .= '&pageToken=' . rawurlencode($token);
 
@@ -834,7 +1082,7 @@ function mflowers_flora24_page($api_key, $size, $token = '', $cron = false, $sto
         'headers' => [
             'X-API-Key'        => $api_key,
             'X-Client-Name'    => $cron ? 'mflowers-wp-cron-sync' : 'mflowers-wp-sync',
-            'X-Client-Version' => '1.6.10',
+            'X-Client-Version' => '1.6.16',
             'Accept'           => 'application/json',
         ],
         'redirection' => 0,
@@ -895,8 +1143,40 @@ function mflowers_flora24_page($api_key, $size, $token = '', $cron = false, $sto
     return $body;
 }
 
-// Numeric stock is authoritative. Missing quantities are unknown, never an implicit zero.
+// Flora24 omits zero qty. A missing recipe row is still unknown.
+// unfulfilledQty belongs to the store and can repeat across warehouses.
+function mflowers_flora24_recipe_qty($row) {
+    $warehouses = array_key_exists('warehouses', $row) ? $row['warehouses'] : [];
+    if (!is_array($warehouses)) return false;
+    $sum = 0.0;
+    $held = null;
+    $seen = [];
+    foreach ($warehouses as $warehouse) {
+        $id = $warehouse['warehouseId'] ?? null;
+        if (!is_string($id) || trim($id) === '' || isset($seen[$id])) return null;
+        $seen[$id] = true;
+        $warehouse += ['qty' => 0, 'unfulfilledQty' => 0];
+        foreach (['qty', 'unfulfilledQty'] as $field) {
+            $value = $warehouse[$field];
+            if (!is_numeric($value) || !is_finite((float) $value) || $value < 0) return false;
+        }
+        $sum += (float) $warehouse['qty'];
+        $reserved = (float) $warehouse['unfulfilledQty'];
+        if ($held !== null && $held !== $reserved) return null;
+        $held = $reserved;
+    }
+    if (!$warehouses) {
+        // Positive aggregate alone cannot establish how many are held.
+        $row += ['qty' => 0];
+        if (!is_numeric($row['qty']) || !is_finite((float) $row['qty']) || $row['qty'] < 0) return false;
+        return (float) $row['qty'] === 0.0 ? 0.0 : null;
+    }
+    return is_finite($sum) ? max(0.0, $sum - $held) : false;
+}
+
+
 function mflowers_flora24_stock_qty($row) {
+    if (($row['productType'] ?? '') === 'recipe') return mflowers_flora24_recipe_qty($row);
     $qty = $row['qty'] ?? null;
     if ($qty !== null) return is_numeric($qty) && is_finite((float) $qty) ? (float) $qty : false;
     if (empty($row['warehouses']) || !is_array($row['warehouses'])) return null;
@@ -914,24 +1194,78 @@ function mflowers_flora24_stock_qty($row) {
     return round($sum, 3);
 }
 
+// Only expose cache metadata, never the maps or their storage keys.
+function mflowers_flora24_cache_keys($api_key, $stock, $batch, $target = '') {
+    $resource = $stock ? ':stock:v6:' : ':products';
+    $scope = $batch !== '' ? ':batch:' . $batch : '';
+    $suffix = hash('sha256', $api_key . $resource . $scope);
+    if ($target !== '') {
+        $key = hash('sha256', $suffix . ':' . $target);
+        return ['flora24_one_v7_' . $key, 'flora24_find_' . $key];
+    }
+    return ['mflowers_flora24_catalog_v7_' . $suffix, 'flora24_progress_v5_' . $suffix];
+}
+
+function mflowers_flora24_cache_read($key, &$info) {
+    $entry = get_transient($key);
+    if (!is_array($entry['map'] ?? null) || ($entry['expires'] ?? 0) <= time()) return false;
+    $info = ['source' => 'cache', 'expires' => $entry['expires']];
+    return $entry['map'];
+}
+
+function mflowers_flora24_cache_write($key, $map, $ttl, &$info) {
+    $expires = time() + $ttl;
+    $saved = set_transient($key, compact('map', 'expires'), $ttl);
+    $info = ['source' => 'api', 'expires' => $saved ? $expires : 0];
+}
+
+add_action('wp_ajax_mflowers_flora24_cache', 'mflowers_flora24_cache_handler');
+function mflowers_flora24_cache_handler() {
+    check_ajax_referer('mflowers_flora24_dashboard_action', '_ajax_nonce');
+    if (!current_user_can('manage_woocommerce')) wp_send_json_error(['message' => 'No access'], 403);
+    $api_key = get_option('mflowers_flora24_api_key', '');
+    $batch = $_POST['stock_batch'] ?? '';
+    $id = $_POST['flora_id'] ?? '';
+    if (!$api_key || !is_string($batch) || !preg_match('/^[a-z0-9]{0,40}$/D', $batch) || !is_string($id)) {
+        wp_send_json_error(['message' => 'Невірні параметри.']);
+    }
+    $clear = ($_POST['clear'] ?? '') === '1';
+    if ($clear && get_transient('mflowers_flora24_sync_lock')) {
+        wp_send_json_error(['message' => 'Триває синхронізація. Спробуйте пізніше.']);
+    }
+    $target = $batch === '' ? mflowers_flora24_normalize_id(sanitize_text_field($id)) : '';
+    $keys = ['products' => [mflowers_flora24_cache_keys($api_key, false, $batch)[0]]];
+    if ($target !== '') $keys['products'][] = mflowers_flora24_cache_keys($api_key, false, '', $target)[0];
+    if ($batch !== '') $keys['stock'] = [mflowers_flora24_cache_keys($api_key, true, $batch)[0]];
+    $info = [];
+    foreach ($keys as $name => $candidates) {
+        foreach ($candidates as $key) {
+            if ($clear) delete_transient($key);
+            if (mflowers_flora24_cache_read($key, $info[$name]) !== false) {
+                if ($clear) wp_send_json_error(['message' => 'Не вдалося очистити кеш.']);
+                $info[$name]['source'] = 'stored';
+                break;
+            }
+        }
+    }
+    wp_send_json_success(['cache' => $info, 'server_time' => time()]);
+}
+
 // Only cache a complete catalog. Missing pages must never produce "not_found".
-function mflowers_flora24_catalog($api_key, $cron = false, $stock = false, $batch = '', $filter_id = '') {
-    $suffix = hash('sha256', $api_key . ($stock ? ':stock:' . $batch : ':products'));
-    $cache_key = 'mflowers_flora24_catalog_v5_' . $suffix;
-    $progress_key = 'flora24_progress_v5_' . $suffix;
+function mflowers_flora24_catalog($api_key, $cron = false, $stock = false, $batch = '', $filter_id = '', &$info = null) {
+    list($cache_key, $progress_key) = mflowers_flora24_cache_keys($api_key, $stock, $batch);
+    $cache_ttl = ($batch !== '' ? 60 : 15) * MINUTE_IN_SECONDS;
     $cacheable = !$stock || $batch !== '';
     if ($cacheable) {
-        $cached = get_transient($cache_key);
+        $cached = mflowers_flora24_cache_read($cache_key, $info);
         if (is_array($cached)) return $cached;
     }
 
     $target = !$stock && $filter_id !== '' ? mflowers_flora24_normalize_id($filter_id) : '';
     if ($target !== '') {
         // Keep partial results separate from the complete batch catalog.
-        $key = hash('sha256', $suffix . ':' . $target);
-        $cache_key = 'flora24_one_' . $key;
-        $progress_key = 'flora24_find_' . $key;
-        $cached = get_transient($cache_key);
+        list($cache_key, $progress_key) = mflowers_flora24_cache_keys($api_key, false, '', $target);
+        $cached = mflowers_flora24_cache_read($cache_key, $info);
         if (is_array($cached)) return $cached;
     }
     $pages = 0;
@@ -983,7 +1317,7 @@ function mflowers_flora24_catalog($api_key, $cron = false, $stock = false, $batc
                     return new WP_Error('flora_stock_id', 'Неочікуваний ID у залишках Flora24.');
                 }
                 if ($qty === false && $filter_id !== '') {
-                    return new WP_Error('flora_stock', '/v1/stock: некоректне значення qty.');
+                    return new WP_Error('flora_stock', '/v1/stock: некоректні дані залишків.');
                 }
                 $map[$id] = $qty;
                 continue;
@@ -997,7 +1331,7 @@ function mflowers_flora24_catalog($api_key, $cron = false, $stock = false, $batc
 
         if ($target !== '' && isset($map[$target])) {
             $one = [$target => $map[$target]];
-            set_transient($cache_key, $one, 15 * MINUTE_IN_SECONDS);
+            mflowers_flora24_cache_write($cache_key, $one, $cache_ttl, $info);
             return $one;
         }
         $token = $body['nextPageToken'] ?? '';
@@ -1022,7 +1356,7 @@ function mflowers_flora24_catalog($api_key, $cron = false, $stock = false, $batc
         $map['__missing_id'] = $unidentified;
     }
     if ($target !== '') return [];
-    if ($cacheable) set_transient($cache_key, $map, 15 * MINUTE_IN_SECONDS);
+    if ($cacheable) mflowers_flora24_cache_write($cache_key, $map, $cache_ttl, $info);
     return $map;
 }
 
@@ -1039,24 +1373,26 @@ function mflowers_flora24_availability($item, $stocks) {
         $detail .= ' | recipe | showOnWebsite=' . (isset($item['showOnWebsite']) ? ($item['showOnWebsite'] ? 'true' : 'false') : '?');
     }
     if (($stocks[$id] ?? null) === false || (!array_key_exists($id, $stocks) && isset($stocks['__missing_id']))) {
-        $reason = array_key_exists($id, $stocks) ? 'некоректне qty' : 'є записи без productId';
+        $reason = array_key_exists($id, $stocks) ? 'некоректні дані залишків' : 'є записи без productId';
         return [false, $detail . ' | /v1/stock: ' . $reason];
     }
     if ($active && array_key_exists($id, $stocks) && $stocks[$id] === null) {
         return [null, $detail . ' | /v1/stock: немає підтвердженого qty'];
     }
     $qty = $stocks[$id] ?? 0;
-    $detail .= isset($stocks[$id]) ? " | qty={$qty}" : ' | запису залишків немає';
+    $label = $recipe ? "доступно" : "qty";
+    $detail .= isset($stocks[$id]) ? " | {$label}={$qty}" : ' | запису залишків немає';
     if ($recipe && $active && !isset($stocks[$id])) return [null, $detail];
     return [$active && $qty > 0 ? 'instock' : 'outofstock', $detail];
 }
 
-function mflowers_flora24_sync_data($api_key, $cron = false, $flora_id = '', $batch = '') {
+function mflowers_flora24_sync_data($api_key, $cron = false, $flora_id = '', $batch = '', &$info = []) {
+    $info = [];
     if (!$cron && $batch === '' && $flora_id !== '') {
         $id = mflowers_flora24_normalize_id($flora_id);
         $stocks = mflowers_flora24_catalog($api_key, false, true, '', strtoupper($id));
         if (is_wp_error($stocks)) return $stocks;
-        $catalog = mflowers_flora24_catalog($api_key, false, false, '', $flora_id);
+        $catalog = mflowers_flora24_catalog($api_key, false, false, '', $flora_id, $info['products']);
         if (is_wp_error($catalog)) {
             if ($catalog->get_error_code() === 'flora_search') {
                 $summary = isset($stocks[$id]) ? 'qty=' . $stocks[$id] : 'немає даних про залишок';
@@ -1066,9 +1402,9 @@ function mflowers_flora24_sync_data($api_key, $cron = false, $flora_id = '', $ba
         }
         return [$catalog, $stocks];
     }
-    $catalog = mflowers_flora24_catalog($api_key, $cron);
+    $catalog = mflowers_flora24_catalog($api_key, $cron, false, $batch, '', $info['products']);
     if (is_wp_error($catalog)) return $catalog;
-    $stocks = mflowers_flora24_catalog($api_key, $cron, true, $batch);
+    $stocks = mflowers_flora24_catalog($api_key, $cron, true, $batch, '', $info['stock']);
     if (is_wp_error($stocks)) return $stocks;
     return [$catalog, $stocks];
 }
@@ -1086,7 +1422,7 @@ function mflowers_flora24_check_stock() {
     $stocks = mflowers_flora24_catalog($key, false, true, '', strtoupper($id));
     if (is_wp_error($stocks)) wp_send_json_error(['message' => $stocks->get_error_message()]);
     if (isset($stocks[$id])) {
-        $message = "qty={$stocks[$id]}";
+        $message = "Залишок для синхронізації: {$stocks[$id]}";
     } else {
         $message = array_key_exists($id, $stocks) ? 'немає підтвердженого qty' : 'запису товару в items немає';
         $message .= '. Кількість невідома';
@@ -1120,12 +1456,13 @@ function mflowers_flora24_execute_single_sync_handler() {
 
     $batch = $_POST['stock_batch'] ?? '';
     if (!is_string($batch) || !preg_match('/^[a-z0-9]{1,40}$/D', $batch)) $batch = '';
-    $flora_map = mflowers_flora24_sync_data($api_key, false, $flora_id, $batch);
+    $flora_map = mflowers_flora24_sync_data($api_key, false, $flora_id, $batch, $info);
+    $meta = ['cache' => $info, 'server_time' => time()];
     if (is_wp_error($flora_map)) {
         delete_transient('mflowers_flora24_sync_lock');
         $message = $flora_map->get_error_message();
         if ($flora_map->get_error_code() !== 'flora_search') mflowers_flora24_write_log_file("Помилка API для [{$p_name}]: {$message}");
-        wp_send_json_error([
+        wp_send_json_error($meta + [
             'message' => $message,
             'status_code' => $flora_map->get_error_code(),
             'retry_after' => (int) $flora_map->get_error_data(),
@@ -1139,19 +1476,19 @@ function mflowers_flora24_execute_single_sync_handler() {
         update_post_meta($product_id, '_flora24_sync_status', 'not_found');
         delete_transient('mflowers_flora24_sync_lock');
         mflowers_flora24_write_log_file("Помилка: Товар ID {$product_id} (Flora ID: {$flora_id}) [{$p_name}] не знайдено в CRM");
-        wp_send_json_error(['message' => 'Товар не знайдено в CRM', 'status_code' => 'not_found']);
+        wp_send_json_error($meta + ['message' => 'Товар не знайдено в CRM', 'status_code' => 'not_found']);
     }
 
     if (!$product) {
         delete_transient('mflowers_flora24_sync_lock');
-        wp_send_json_error(['message' => 'Товар видалено з сайту']);
+        wp_send_json_error($meta + ['message' => 'Товар видалено з сайту']);
     }
 
     // Strict Object structure checks validation routine
     if (!isset($found_flora['price'])) {
         delete_transient('mflowers_flora24_sync_lock');
         mflowers_flora24_write_log_file("Помилка валідації товару [{$p_name}]: Відсутнє поле price в об'єкті CRM");
-        wp_send_json_error(['message' => 'Відсутнє обов\'язкове поле ціни в CRM об\'єкті.']);
+        wp_send_json_error($meta + ['message' => 'Відсутнє обов\'язкове поле ціни в CRM об\'єкті.']);
     }
 
     $old_price = $product->get_regular_price();
@@ -1164,7 +1501,7 @@ function mflowers_flora24_execute_single_sync_handler() {
         delete_transient('mflowers_flora24_sync_lock');
         $message = "Товар пропущено без змін. {$detail}";
         mflowers_flora24_write_log_file("ID {$product_id}: {$message}");
-        wp_send_json_error(['message' => $message, 'status_code' => 'stock_invalid']);
+        wp_send_json_error($meta + ['message' => $message, 'status_code' => 'stock_invalid']);
     }
     if ($new_stock_status === null) {
         $manual_absent = $batch === '' && ($_POST['manual_absent'] ?? '') === '1';
@@ -1182,7 +1519,7 @@ function mflowers_flora24_execute_single_sync_handler() {
             delete_transient('mflowers_flora24_sync_lock');
             $message = "Ціна: {$new_price} грн. Наявність залишено без змін. {$detail}";
             mflowers_flora24_write_log_file("ID {$product_id}: {$message}");
-            wp_send_json_error(['message' => $message, 'status_code' => 'unknown_stock', 'price' => $new_price]);
+            wp_send_json_error($meta + ['message' => $message, 'status_code' => 'unknown_stock', 'price' => $new_price]);
         }
     }
     $is_active = $new_stock_status === 'instock';
@@ -1196,7 +1533,7 @@ function mflowers_flora24_execute_single_sync_handler() {
         delete_transient('mflowers_flora24_sync_lock');
         $message = "WooCommerce не підтвердив наявність ({$detail}). Перевірте керування запасами.";
         mflowers_flora24_write_log_file("ID {$product_id}: {$message}");
-        wp_send_json_error(['message' => $message]);
+        wp_send_json_error($meta + ['message' => $message]);
     }
 
     update_post_meta($product_id, '_flora24_sync_status', 'synced');
@@ -1207,8 +1544,9 @@ function mflowers_flora24_execute_single_sync_handler() {
     // Release Lock
     delete_transient('mflowers_flora24_sync_lock');
 
-    wp_send_json_success([
+    wp_send_json_success($meta + [
         'price'       => $new_price,
+        'in_stock'    => $is_active,
         'stock_html'  => $stock_html,
         'log_changes' => $log_changes,
         'title'       => $p_name
